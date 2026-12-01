@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Owner – Kalalaya</title>
+<link rel="icon" href="/logo.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <a class="logo" href="/"><img src="/logo.png" alt="Kalalaya"></a>
+</header>
+<main>
+  <h1 style="text-align:center">Owner area</h1>
+
+  <div class="box" id="login" hidden>
+    <label for="pw">Password</label>
+    <input id="pw" type="password" autocomplete="current-password">
+    <button class="btn" id="loginBtn">Log in</button>
+    <div class="msg" id="loginMsg"></div>
+  </div>
+
+  <div id="panel" hidden>
+    <div class="box">
+      <b>Upload a drawing</b>
+      <label>Title</label><input id="title" maxlength="80">
+      <label>Type (e.g. Sketch, Portrait, Digital)</label>
+      <input id="type" list="types" maxlength="30"><datalist id="types"></datalist>
+      <label>Tags (comma separated, helps search)</label><input id="tags" maxlength="120">
+      <label>Image</label><input id="image" type="file" accept="image/png,image/jpeg,image/gif,image/webp">
+      <button class="btn" id="uploadBtn">Upload</button>
+      <button class="btn ghost" id="logoutBtn">Log out</button>
+      <div class="msg" id="upMsg"></div>
+    </div>
+    <div class="box"><b>Your drawings</b><div id="list"></div></div>
+  </div>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+async function check() {
+  const { owner } = await (await fetch('/api/me')).json();
+  $('#login').hidden = owner; $('#panel').hidden = !owner;
+  if (owner) refresh();
+}
+async function refresh() {
+  const list = await (await fetch('/api/drawings')).json();
+  $('#list').innerHTML = list.map(d => `
+    <div class="row"><img src="${esc(d.url)}" alt="">
+      <div><b>${esc(d.title)}</b><br><small>${esc(d.type)} · ♥ ${d.likes}</small></div>
+      <button data-id="${d.id}">Delete</button></div>`).join('') || '<p class="sub">Nothing yet.</p>';
+  const types = await (await fetch('/api/types')).json();
+  $('#types').innerHTML = types.map(t => `<option value="${esc(t)}">`).join('');
+}
+$('#loginBtn').onclick = async () => {
+  const r = await fetch('/api/login', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ password: $('#pw').value }) });
+  if (r.ok) { $('#pw').value = ''; check(); } else $('#loginMsg').textContent = (await r.json()).error;
+};
+$('#logoutBtn').onclick = async () => { await fetch('/api/logout', { method: 'POST' }); check(); };
+$('#uploadBtn').onclick = async () => {
+  const fd = new FormData();
+  fd.append('title', $('#title').value); fd.append('type', $('#type').value);
+  fd.append('tags', $('#tags').value); fd.append('image', $('#image').files[0] || '');
+  const r = await fetch('/api/drawings', { method: 'POST', body: fd });
+  const j = await r.json();
+  $('#upMsg').textContent = r.ok ? 'Uploaded!' : j.error;
+  if (r.ok) { $('#title').value = $('#tags').value = $('#image').value = ''; refresh(); }
+};
+$('#list').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-id]');
+  if (b && confirm('Delete this drawing?')) { await fetch('/api/drawings/' + b.dataset.id, { method: 'DELETE' }); refresh(); }
+});
+check();
+</script>
+<script src="/cursor.js"></script>
+
+</body>
+</html>
